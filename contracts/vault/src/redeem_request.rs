@@ -28,9 +28,5 @@ pub fn write_redeem_request(e: &Env, sender: Address, amount: i128, epoch_id: u3
 }
 
 pub fn delete_redeem_request(e: &Env, sender: Address, epoch_id: u32) {
-    let request = read_redeem_request(e, sender.clone());
-    if request.epoch_id > epoch_id {
-        panic_with_error!(e, Error::InvalidEpochId);
-    }
     write_redeem_request(e, sender, 0, epoch_id);
 }

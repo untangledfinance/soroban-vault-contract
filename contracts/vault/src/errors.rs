@@ -9,7 +9,7 @@ pub enum Error {
     /// The offer is not created yet.
     OfferNotCreated = 2,
     /// The price is too low.
-    PriceTooLow = 3,
+    PriceTooHigh = 3,
     /// The price is zero.
     ZeroPrice = 4,
     /// The token transfer failed.

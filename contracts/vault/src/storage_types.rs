@@ -13,7 +13,7 @@ pub struct Offer {
     pub treasury: Address,   // treasury address
     pub sell_token: Address, // token to be sold
     pub buy_token: Address,  // token to be bought
-    pub price: u32,          // price of the sell token in buy token
+    pub price: u64,          // price of the sell token in buy token
 }
 
 #[derive(Clone)]

@@ -18,7 +18,7 @@ impl Vault {
         treasury: Address,
         sell_token: Address,
         buy_token: Address,
-        initial_price: u32,
+        initial_price: u64,
     ) {
         if e.storage().instance().has(&DataKey::Offer) {
             panic_with_error!(&e, Error::OfferAlreadyCreated);
@@ -62,19 +62,19 @@ impl Vault {
         let buy_token_client = token::Client::new(&e, &offer.buy_token);
 
         // Compute the amount of token that buyer needs to receive.
-        let sell_token_amount = buy_token_amount
-            .checked_mul(offer.price as i128)
-            .unwrap_optimized()
-            / 1000000 as i128;
+        let sell_token_amount = (buy_token_amount * 1000000 as i128)
+            .checked_div(offer.price as i128)
+            .unwrap_optimized();
 
         if sell_token_amount < min_sell_token_amount {
-            panic_with_error!(&e, Error::PriceTooLow);
+            panic_with_error!(&e, Error::PriceTooHigh);
         }
 
         let contract = e.current_contract_address();
-        buy_token_client.transfer(&buyer, &contract, &buy_token_amount);
-        sell_token_client.transfer(&contract, &buyer, &sell_token_amount);
-        buy_token_client.transfer(&contract, &offer.treasury, &buy_token_amount);
+        //transfer the buy token from the buyer to the treasury
+        buy_token_client.transfer(&buyer, &offer.treasury, &buy_token_amount);
+        //transfer the sell token from the distributor to the buyer
+        sell_token_client.transfer_from(&contract, &offer.seller, &buyer, &sell_token_amount);
 
         e.events().publish(
             (Symbol::new(&e, "vault_deposit"), buyer, offer.treasury),
@@ -82,24 +82,8 @@ impl Vault {
         );
     }
 
-    // claim the leftover that remain in the vault
-    pub fn claim_leftover(e: Env, token: Address, amount: i128) {
-        let offer = load_offer(&e);
-        offer.seller.require_auth();
-        token::Client::new(&e, &token).transfer(
-            &e.current_contract_address(),
-            &offer.seller,
-            &amount,
-        );
-
-        e.events().publish(
-            (Symbol::new(&e, "vault_claim_leftover"), offer.seller),
-            (token, amount),
-        );
-    }
-
     // update the price of the sell token
-    pub fn updt_price(e: Env, new_price: u32) {
+    pub fn updt_price(e: Env, new_price: u64) {
         if new_price == 0 {
             panic_with_error!(&e, Error::ZeroPrice);
         }
@@ -155,6 +139,9 @@ impl Vault {
         if redeem_request.shares_amount <= 0 {
             panic_with_error!(&e, Error::NoRedeemRequest);
         }
+        if redeem_request.epoch_id < Vault::get_epoch_id(e.clone()) {
+            panic_with_error!(&e, Error::InvalidEpochId);
+        }
         let total_redeem: i128 = Vault::get_total_redeem(e.clone());
         let new_total_redeem = total_redeem
             .checked_sub(redeem_request.shares_amount)
@@ -189,7 +176,7 @@ impl Vault {
         if redeem_request.shares_amount <= 0 {
             panic_with_error!(&e, Error::NoRedeemRequest);
         }
-        let redeem_rate: u32 = Vault::get_redeem_rate(e.clone(), redeem_request.epoch_id);
+        let redeem_rate: u64 = Vault::get_redeem_rate(e.clone(), redeem_request.epoch_id);
         let offer = load_offer(&e);
         let buy_token_amount = redeem_request
             .shares_amount
@@ -268,11 +255,11 @@ impl Vault {
         }
     }
 
-    pub fn get_redeem_rate(e: Env, epoch_id: u32) -> u32 {
+    pub fn get_redeem_rate(e: Env, epoch_id: u32) -> u64 {
         if let Some(rate) = e
             .storage()
             .instance()
-            .get::<_, u32>(&DataKey::RedeemRate(epoch_id))
+            .get::<_, u64>(&DataKey::RedeemRate(epoch_id))
         {
             rate
         } else {

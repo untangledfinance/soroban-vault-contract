@@ -25,7 +25,7 @@ fn create_vault_contract<'a>(
     treasury: &Address,
     sell_token: &Address,
     buy_token: &Address,
-    initial_price: &u32,
+    initial_price: &u64,
 ) -> VaultClient<'a> {
     let vault = VaultClient::new(e, &e.register(crate::vault::Vault, ()));
     vault.initialize(seller, treasury, sell_token, buy_token, initial_price);
@@ -95,7 +95,7 @@ fn test() {
     sell_token_admin.mint(&seller, &1000);
     buy_token_admin.mint(&buyer, &1000);
 
-    sell_token_client.transfer(&seller, &vault.address, &100);
+    sell_token_client.approve(&seller, &vault.address, &1000, &200);
 
     assert!(vault.try_deposit(&buyer, &10_i128, &11_i128).is_err());
 
@@ -115,7 +115,7 @@ fn test() {
                     function: AuthorizedFunction::Contract((
                         buy_token_client.address.clone(),
                         symbol_short!("transfer"),
-                        (buyer.clone(), &vault.address, 10_i128).into_val(&e)
+                        (buyer.clone(), &treasury, 10_i128).into_val(&e)
                     )),
                     sub_invocations: std::vec![]
                 }]
@@ -123,33 +123,11 @@ fn test() {
         )]
     );
 
-    assert_eq!(sell_token_client.balance(&seller), 900);
+    assert_eq!(sell_token_client.balance(&seller), 990);
     assert_eq!(sell_token_client.balance(&buyer), 10);
-    assert_eq!(sell_token_client.balance(&vault.address), 90);
 
     assert_eq!(buy_token_client.balance(&treasury), 10);
     assert_eq!(buy_token_client.balance(&buyer), 990);
-    assert_eq!(buy_token_client.balance(&vault.address), 0);
-
-    vault.claim_leftover(&sell_token_client.address, &90);
-
-    assert_eq!(
-        e.auths(),
-        std::vec![(
-            seller.clone(),
-            AuthorizedInvocation {
-                function: AuthorizedFunction::Contract((
-                    vault.address.clone(),
-                    Symbol::new(&e, "claim_leftover"),
-                    (&sell_token_client.address, 90_i128).into_val(&e)
-                )),
-                sub_invocations: std::vec![]
-            }
-        )]
-    );
-
-    assert_eq!(sell_token_client.balance(&seller), 990);
-    assert_eq!(sell_token_client.balance(&vault.address), 0);
 
     vault.redeem_request(&buyer, &5_i128);
 
@@ -210,7 +188,9 @@ fn test() {
     assert_eq!(vault.get_total_redeem(), 0);
     assert_eq!(vault.get_redeem_rate(&1), 1000000);
     assert_eq!(sell_token_client.balance(&seller), 995);
-
+    assert_eq!(buy_token_client.balance(&treasury), 5);
+    // can not cancel request after epoch setled
+    assert!(vault.try_cancel_request(&buyer).is_err());
     vault.claim_request(&buyer);
     assert_eq!(
         e.auths(),
@@ -276,4 +256,30 @@ fn test() {
     assert_eq!(sell_token_client.balance(&buyer), 5);
     assert_eq!(sell_token_client.balance(&vault.address), 0);
     assert_eq!(vault.get_total_redeem(), 0);
+
+    vault.updt_price(&2000000);
+
+    assert_eq!(
+        e.auths(),
+        std::vec![(
+            seller.clone(),
+            AuthorizedInvocation {
+                function: AuthorizedFunction::Contract((
+                    vault.address.clone(),
+                    Symbol::new(&e, "updt_price"),
+                    (2000000 as u64,).into_val(&e)
+                )),
+                sub_invocations: std::vec![]
+            }
+        )]
+    );
+    assert_eq!(vault.get_offer().price, 2000000);
+
+    vault.deposit(&buyer, &20, &10);
+
+    assert_eq!(sell_token_client.balance(&seller), 985);
+    assert_eq!(sell_token_client.balance(&buyer), 15);
+
+    assert_eq!(buy_token_client.balance(&treasury), 25);
+    assert_eq!(buy_token_client.balance(&buyer), 975);
 }
