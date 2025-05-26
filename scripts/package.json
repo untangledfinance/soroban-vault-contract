@@ -1,6 +1,0 @@
-{
-  "dependencies": {
-    "@stellar/stellar-sdk": "^13.1.0",
-    "dotenv": "^16.4.7"
-  }
-}
