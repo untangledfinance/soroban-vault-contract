@@ -1,31 +1,6 @@
 # Untangled Vault
 
-This Rust crate implements a contract for managing token offers and facilitating trades between tokens. This README provides an overview of the contract's main functions.
-
-## Overview
-
 This Rust-based Soroban smart contract implements a token vault system that allows users to securely store tokens, create offers for token trading, and manage token redemption requests. The contract ensures secure and transparent operations, supporting features like deposits, withdrawals, price updates, and epoch-based settlements.
-
-## Project Structure
-
-```text
-.
-├── contracts
-│   └── vault
-│       ├── src
-│       │   ├── vault.rs       # Main implementation of the Vault contract
-│       │   ├── offer.rs       # Module for managing offers
-│       │   ├── redeem_request.rs # Module for handling redemption requests
-│       │   ├── storage_types.rs  # Definitions for storage keys and data structures
-│       │   └── test.rs        # Unit tests for the Vault contract
-│       └── Cargo.toml         # Rust package configuration for the Vault contract
-├── Cargo.toml                 # Root Rust package configuration
-└── README.md                  # Project documentation
-```
-
-## Overall Architecture
-
-![overall architecture](./img/StellarVault.drawio.png)
 
 ## Overview
 
@@ -35,6 +10,28 @@ The Vault contract provides the following key functionalities:
 - **Token Trading Offers:** Create, update, and manage token trading offers.
 - **Redemption Requests:** Handle token redemption requests and settlements.
 - **Epoch Settlements:** Manage epochs for redeeming tokens and transferring assets.
+
+## Project Structure
+
+```text
+.
+├── contracts
+│   └── vault
+│       ├── src
+│       │   ├── vault.rs       # Main implementation of the Vault contract
+│       │   ├── offer.rs       # Module for managing offers
+│       │   ├── redeem_request.rs # Module for handling redemption requests
+│       │   ├── storage_types.rs  # Definitions for storage keys and data structures
+│       │   ├── errors.rs      # Error definitions for the contract
+│       │   └── test.rs        # Unit tests for the Vault contract
+│       └── Cargo.toml         # Rust package configuration for the Vault contract
+├── Cargo.toml                 # Root Rust package configuration
+└── README.md                  # Project documentation
+```
+
+## Overall Architecture
+
+![overall architecture](./img/StellarVault.drawio.png)
 
 ## Functions
 
@@ -49,7 +46,7 @@ The Vault contract provides the following key functionalities:
 - `treasury: Address` - The address where funds will be sent.
 - `sell_token: Address` - The token being offered for sale.
 - `buy_token: Address` - The token to be received in exchange.
-- `initial_price: u32` - The price of one unit of `sell_token` in terms of `buy_token`, with 6 decimals precision.
+- `initial_price: u64` - The price of one unit of `sell_token` in terms of `buy_token`, with 6 decimals precision.
 
 **Restrictions:**
 
@@ -87,35 +84,14 @@ The Vault contract provides the following key functionalities:
 
 ---
 
-### 3. `claim_leftover`
-
-**Purpose:** Claim leftover tokens remaining in the vault.
-
-**Parameters:**
-
-- `e: Env` - The contract environment.
-- `token: Address` - The token to claim.
-- `amount: i128` - The amount of tokens to claim.
-
-**Restrictions:**
-
-- Only the seller can claim leftovers.
-
-**Event Emitted:**
-
-- **`vault_claim_leftover`**
-  - Parameters: `(seller, token, amount)`
-
----
-
-### 4. `updt_price`
+### 3. `updt_price`
 
 **Purpose:** Update the price of the `sell_token`.
 
 **Parameters:**
 
 - `e: Env` - The contract environment.
-- `new_price: u32` - The new price of the `sell_token` in terms of `buy_token`.
+- `new_price: u64` - The new price of the `sell_token` in terms of `buy_token`.
 
 **Restrictions:**
 
@@ -129,7 +105,7 @@ The Vault contract provides the following key functionalities:
 
 ---
 
-### 5. `redeem_request`
+### 4. `redeem_request`
 
 **Purpose:** Submit a redemption request to redeem shares.
 
@@ -143,15 +119,16 @@ The Vault contract provides the following key functionalities:
 
 - The sender must authorize the request.
 - The shares will be transferred to the vault.
+- If a previous request exists from an earlier epoch, it will be automatically claimed.
 
 **Event Emitted:**
 
 - **`vault_redeem_request`**
-  - Parameters: `(sender, amount, new_redeem_amount, total_redeem_amount)`
+  - Parameters: `(sender, amount, new_redeem_amount, new_redeem_amount)`
 
 ---
 
-### 6. `cancel_request`
+### 5. `cancel_request`
 
 **Purpose:** Cancel a redemption request and return the shares to the sender.
 
@@ -164,6 +141,7 @@ The Vault contract provides the following key functionalities:
 
 - The sender must authorize the cancellation.
 - The request must exist and have a positive share amount.
+- The request must be from the current epoch.
 
 **Event Emitted:**
 
@@ -172,7 +150,7 @@ The Vault contract provides the following key functionalities:
 
 ---
 
-### 7. `claim_request`
+### 6. `claim_request`
 
 **Purpose:** Claim the redeemed tokens after the epoch is settled.
 
@@ -185,6 +163,7 @@ The Vault contract provides the following key functionalities:
 
 - The sender must authorize the claim.
 - The epoch must be settled before the claim can be processed.
+- The request must exist and have a positive share amount.
 
 **Event Emitted:**
 
@@ -193,7 +172,7 @@ The Vault contract provides the following key functionalities:
 
 ---
 
-### 8. `setle_epoch`
+### 7. `setle_epoch`
 
 **Purpose:** Settle the current epoch and transfer the `buy_token` to the treasury.
 
@@ -212,7 +191,7 @@ The Vault contract provides the following key functionalities:
 
 ---
 
-### 9. `get_offer`
+### 8. `get_offer`
 
 **Purpose:** Retrieve the current offer details.
 
@@ -227,7 +206,7 @@ No events emitted.
 
 ---
 
-### 10. `get_request`
+### 9. `get_request`
 
 **Purpose:** Retrieve the redemption request for a specific user.
 
@@ -243,7 +222,7 @@ No events emitted.
 
 ---
 
-### 11. `get_epoch_id`
+### 10. `get_epoch_id`
 
 **Purpose:** Retrieve the current epoch ID.
 
@@ -258,7 +237,7 @@ No events emitted.
 
 ---
 
-### 12. `get_total_redeem`
+### 11. `get_total_redeem`
 
 **Purpose:** Retrieve the total redeem amount for the current epoch.
 
@@ -273,7 +252,7 @@ No events emitted.
 
 ---
 
-### 13. `get_redeem_rate`
+### 12. `get_redeem_rate`
 
 **Purpose:** Retrieve the redeem rate for a specific epoch.
 
@@ -282,7 +261,7 @@ No events emitted.
 - `e: Env` - The contract environment.
 - `epoch_id: u32` - The ID of the epoch.
 
-**Returns:** The redeem rate as a `u32`.
+**Returns:** The redeem rate as a `u64`.
 
 **Event Emitted:**  
 No events emitted.
@@ -293,16 +272,33 @@ No events emitted.
 
 1. **Initialize Vault:** Use the `initialize` function to set up the vault with an offer.
 2. **Deposit Tokens:** Buyers can deposit tokens using the `deposit` function.
-3. **Claim Leftovers:** Sellers can claim leftover tokens with the `claim_leftover` function.
-4. **Update Price:** Sellers can update the offer price using the `updt_price` function.
-5. **Redeem Shares:** Users can submit redemption requests with the `redeem_request` function.
-6. **Cancel Requests:** Users can cancel redemption requests using the `cancel_request` function.
-7. **Claim Requests:** Users can claim redeemed tokens after the epoch is settled using the `claim_request` function.
-8. **Settle Epoch:** The treasury can settle the epoch using the `setle_epoch` function.
+3. **Update Price:** Sellers can update the offer price using the `updt_price` function.
+4. **Redeem Shares:** Users can submit redemption requests with the `redeem_request` function.
+5. **Cancel Requests:** Users can cancel redemption requests using the `cancel_request` function.
+6. **Claim Requests:** Users can claim redeemed tokens after the epoch is settled using the `claim_request` function.
+7. **Settle Epoch:** The treasury can settle the epoch using the `setle_epoch` function.
+
+## Key Features
+
+- **Epoch-based Settlement:** The contract operates on epochs, allowing for batch processing of redemption requests.
+- **Automatic Price Conversion:** Token amounts are calculated based on the current price with 6 decimal precision.
+- **Authorization Control:** All functions require proper authorization from the appropriate parties.
+- **Event Logging:** All critical operations emit events for transparency and auditability.
+- **Safe Arithmetic:** Uses `checked_add`, `checked_mul`, and `unwrap_optimized` to prevent overflows.
 
 ## Testing
 
-The contract includes comprehensive tests in the `test.rs` file, covering all major functionalities such as initialization, deposits, withdrawals, price updates, and epoch settlements.
+The contract includes comprehensive tests in the `test.rs` file, covering all major functionalities such as initialization, deposits, price updates, redemption requests, and epoch settlements.
+
+## Security Considerations
+
+This contract implements several security measures:
+
+- **Authorization:** All functions require proper user authentication via `require_auth()`.
+- **Input Validation:** Prevents zero prices and validates all input parameters.
+- **Safe Arithmetic:** Uses checked arithmetic operations to prevent overflows.
+- **Event Emissions:** Provides transparency through comprehensive event logging.
+- **Epoch Management:** Ensures proper sequencing of redemption and settlement operations.
 
 ---
 
